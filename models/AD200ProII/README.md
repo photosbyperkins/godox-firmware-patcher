@@ -102,7 +102,7 @@ The table at `0x08041562` (23500 → 13440) sits next to these but is not read b
 | Writer | Value | Context |
 |---|---|---|
 | `0x08013F2E` (`fn_08013C80`) | 1 | After a 100-pulse loop (`cmp r4,#0x64` at `0x08013F1C`), gated by bit 4 of `0x20000004` (the UI HSS icon, `0x08036754`) and `0x2000001A = 0` (`0x2000001A = 1` is the single-pulse TEST/S1/S2 override). Sets timeout `[+0x12] = 3` (~15 ms). |
-| `0x08019E92` (`fn_08019CDC`) | 1 | Wireless 105-pulse loop (`cmp r4,#0x69` at `0x08019E80`, mode `0x20000020 = 0x1A`); same timeout. |
+| `0x08019E92` (`fn_08019A44`) | 1 | Wireless 100-pulse loop (`cmp r4,#0x64` at `0x08019E78`, mode `0x20000020 = 0x1A`); same timeout. |
 | `0x0801405E`, `0x080151AA`, `0x08015306`, `0x0801A002` | 0 | Single-pulse paths, before calling `fn_08012018`. |
 | `0x0801245C` (drain) | 0 | When `[+0x12]` reaches 0. |
 
@@ -132,9 +132,9 @@ The Tier S patch forces register `0x01` to 1 on every I2C cycle while the H200 I
 
 | Path | Logic |
 |---|---|
-| Analog head NTC, ADC `0x200000AE` (`fn_08015C78`; heads other than H200 II) | < 132 → forced cooldown `fn_0800E1E4` and `[0x200001EA] = 1`; < 75 → also severe `[0x200001BA] = 5`; recovers at ≥ 235 (`fn_0801233E`) |
+| Analog head NTC, ADC `0x200000AE` (`fn_08015C78`; heads other than H200 II) | < 132 → forced cooldown `fn_0800E1E4` and `[0x200001EA] = 1`; < 75 → also severe `[0x200001BA] = 5`; recovers at ≥ 235 (`fn_0801232C`) |
 | H200 II digital NTC `[0x200001E6]` | < 396 → `fn_0800E1E4`; < 260 → also severe `[0x200001CF] = 5` (modelling lamp off); recovers at ≥ 816 |
-| Gates | `0x0800D5E8` (`fn_0800D5CC`), `0x0800F84E` (`fn_0800F840`) and `fn_08015B58` block charging (`0x20000049`) and firing (`0x2000004A`, `0x20000058`, `0x20000124`) |
+| Gates | `0x0800D5E8` (`fn_0800D5C0`), `0x0800F84E` (`fn_0800F7BC`) and `0x08015B58` (`fn_08015B10`) block charging (`0x20000049`) and firing (`0x2000004A`, `0x20000058`, `0x20000124`) |
 | UI | Solid red thermometer while `0x2000004A = 1`; blinking when `[0x200001CF]` or `[0x200001BA]` = 5 (`0x08036A10`–`0x08036A94`). `"The temperature is\ntoo high to adjust."` (`0x0803C678`) appears when the modelling lamp is turned on while `[0x200001EA] = 1` (`0x08031FE8`). |
 
 `0x200000A4` is the **battery voltage**, not a thermistor: `fn_0800C8EC` sets `[0x20000124]` and `[0x2000005E]` below 541.42, and `fn_0800CD40` draws the 4-bar battery icon at 770 / 732 / 695 / 655 and powers off via `0x2000005E`.

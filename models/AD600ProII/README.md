@@ -168,7 +168,7 @@ Both routines read a raw `u16`, convert with `bl 0x0800C510` and compare doubles
 
 ## Other findings
 
-- **Version strings.** `v1.08` sits in two 8-byte slots: `0x0801B738`, referenced at `0x0801B666` / `0x0801B68C` on the Device Info screen (next to `"Device Info"` and `"Model:"`), and `0x0801E3FC`, referenced at `0x0801E25C` (EN) / `0x0801E49C` (CN) in `fn_0801DE80` as the right-aligned value of row 15 (`"Device info"` / `"设备信息"`) in the Settings menu. Both confirmed on hardware.
+- **Version strings.** `v1.08` sits in two 8-byte slots: `0x0801B738`, referenced at `0x0801B666` / `0x0801B68C` on the Device Info screen (next to `"Device Info"` and `"Model:"`), and `0x0801E3FC`, referenced at `0x0801E25C` (EN) / `0x0801E49C` (CN) in the Settings-menu function `fn_0801C8AC` as the right-aligned value of row 15 (`"Device info"` / `"设备信息"`) in the Settings menu. Both confirmed on hardware.
 - **Multi (stroboscopic) limit table** `0x08039A65`: flash count vs. frequency for 7 power levels (`P = 20…80`, 1/4–1/256). `0x20000077` divides 50000 to set the timer period (frequency in Hz, `0x08016DF8`); counter `0x200000CF` is compared with `0x20000076` (`0x0801B8D2`); the row base `0x08039AA6 ± 13·k` is chosen by `[0x20000074,#0x2B]` (`0x08016C8E`–`0x08016CE6`). It is not an HSS limit. `0x08039A56` is a separate 15-byte setting-limit table.
 
 ## Comparison with AD600BM II v1.02

@@ -50,7 +50,7 @@ PyInstaller bundles each `models/<Model>/patch.py` at the same relative path ins
 ```powershell
 pip install capstone
 python tools\disasm.py                     # all models -> models\<Model>\disasm\
-python tools\disasm.py V100N               # one model
+python tools\disasm.py V100N               # one model (image from models\V100N\ or _local_godox_assets\V100N\)
 python tools\disasm.py --file X.bin --detect                       # rank candidate load addresses
 python tools\disasm.py --file X.bin --base 0x0800C000 --out DIR    # arbitrary image
 ```
@@ -63,7 +63,18 @@ python tools\disasm.py --file X.bin --base 0x0800C000 --out DIR    # arbitrary i
 
 **Load address.** The images sit behind a bootloader and are not loaded at `0x08000000`; a wrong base breaks every absolute address and cross-reference. `--detect` scores each candidate base by how many embedded pointers land on `push {…, lr}` prologues or string starts; the right base wins by a wide margin. Known bases are in [architecture.md §1](../docs/architecture.md#1-platform).
 
-**Limits.** Code reached only through indirect calls is found by a heuristic prologue scan, so a few prologue-less leaf functions stay undecoded. Code coverage ranges from ~20 % (V100N, large GUI asset area) to ~50 % (AD600Pro II); the rest is mostly font and bitmap data.
+**Embedded firmwares.** `SUBIMAGES` lists firmwares that a model's file carries for another processor. The X3N file holds the hot-shoe MCU image at file offset `0xF3800` (runtime `0x08002000` on that MCU): the main listing stops there and the sub-image gets its own `<stem>_hotshoe.*` listing. In sub-image listings, `file_offset` and `(+0x…)` are offsets in the whole file.
+
+**Tail calls.** A `b`/`b.w` counts as a call, and its target gets an `fn_` name, when it follows an epilogue that restores `lr` or lands on a `push {…, lr}` prologue. The jump site then appears in the target's "called from" list.
+
+**Limits.** Code reached only through indirect calls is found by a heuristic prologue scan, so a few prologue-less leaf functions stay undecoded. The same scan also produces false `fn_` entries inside bitmap data whose pixels happen to look like `push {…, lr}` (e.g. hundreds in the X3N asset area around `0x080CF000`). Code coverage ranges from ~24 % (X3N, large GUI asset area) to ~55 % (AD200Pro II); the rest is mostly font and bitmap data.
+
+**2026-10-24 regeneration.** All listings were regenerated after three fixes:
+- Conditional branches spelled `blo`, `bls`, `blt` and `ble` were mistaken for calls and not followed.
+- A return or `b` inside an IT block (e.g. `ite hi` … `pop {…, pc}`) ended decoding, although the code after it is reachable.
+- Tail calls were treated as jumps inside a function.
+
+Decoded instructions grew by 6–8 % on the AD models and by about half on V100N (80,829 → 120,169) and iT30ProN (68,016 → 106,736), whose code returns from inside IT blocks far more often. Names are still the address, but some changed kind: a few heuristic `fn_` entries turned out to be the tail of the function before them, and tail-call targets that were `loc_` are now `fn_`. Every `fn_`/`loc_` name cited in the docs was rechecked against the new listings.
 
 ## Ghidra / IDA
 

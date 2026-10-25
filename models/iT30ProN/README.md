@@ -81,7 +81,7 @@ While `[+3] = 1`, every flash branches to `0x08013E6E` (skips `[+0x10]`, grows `
 ### Add (`fn_08013B54`, 10 callers)
 
 - **Row** from `0x200005B9`: non-zero → row 0, zero → row 1; rows 2–10 are never selected (`0x08013B58`–`0x08013B62`). `0x200005B9` is a debounced read of **GPIOC pin 15** (> 10 samples high → 1, `fn_0800DE10`), the built-in wide-angle diffuser switch: it also selects rows in two output-calibration tables (`0x08050190`, 81 halfwords per row; `0x080502D4`, 101) and the status-bar diffuser icon (`\xee\x98\x9d` / `\xee\x98\x9e`, `0x08045B0C`).
-- **Column** 0–21 (`fn_080109BC`, `fn_08013904`): power `P` (`0x20000542` / `0x20000543`, 0–70 in tenths of a stop, shown as `(70 − P) / 10`) passes 21 thresholds `70, 67, 63, 60, 57, 53, 50, 47, 43, 40, 37, 33, 30, 27, 23, 20, 17, 13, 10, 7, 3` → column 0 (1/128) … 21 (`P < 3`, 1/1), one column per 1/3 stop. TTL (mode bits of `0x2000053A` = 0): 21 thresholds on `0x200005C2` (0–100).
+- **Column** 0–21 (`fn_080109BC`, called from `fn_08013B54` at `0x08013C64`): power `P` (`0x20000542` / `0x20000543`, 0–70 in tenths of a stop, shown as `(70 − P) / 10`) passes 21 thresholds `70, 67, 63, 60, 57, 53, 50, 47, 43, 40, 37, 33, 30, 27, 23, 20, 17, 13, 10, 7, 3` → column 0 (1/128) … 21 (`P < 3`, 1/1), one column per 1/3 stop. TTL (mode bits of `0x2000053A` = 0): 21 thresholds on `0x200005C2` (0–100).
 - `0x2000007B` bits 1 and 2 (`0x08013D44`, `0x08013EE2`, `0x08013F84`) are only ever OR-written and never read anywhere: dead code.
 
 ### Tables (11 × 22 halfwords)

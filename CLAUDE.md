@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Reverse-engineering notes plus deterministic byte patchers that turn official Godox flash firmware images (AD600Pro II, AD200Pro II, AD100Pro II, V100N, iT30ProN) into custom builds. Patches only touch fan behaviour, the heat counter ("shot limit") and the on-screen version string; everything else stays byte-for-byte stock. Pure Python 3, standard library only, apart from the optional tools below. There is no test suite and no linter config. **Correctness is checked by SHA-256 of every output image.**
+Reverse-engineering notes plus deterministic byte patchers that turn official Godox flash firmware images (AD600Pro II, AD200Pro II, AD100Pro II, V100N, iT30ProN) into custom builds. Patches only touch fan behaviour, the heat counter ("shot limit") and the on-screen version string; everything else stays byte-for-byte stock. `models/X3N/` (X3 trigger for Nikon) is analysis only: it has no `patch.py` and is not in `MODEL_SPECS` or `MODEL_DIRS`. Pure Python 3, standard library only, apart from the optional tools below. There is no test suite and no linter config. **Correctness is checked by SHA-256 of every output image.**
 
 OEM `.bin` images are proprietary and git-ignored (`*.bin`, `*.exe`, `*.pdf`, `_local_godox_assets/`, `dist/`). Never commit them. Locally they live next to each `models/<Model>/patch.py` or under `_local_godox_assets/<Model>/` in the main checkout (not in worktrees).
 
@@ -38,13 +38,14 @@ The closest thing to a test is running `tools/patcher_gui.py <OEM.bin> --tier al
 **Adding a model** also requires adding it to `MODEL_DIRS` in `tools/build_executable.py` (hard-coded list; it is bundled via `--add-data`) and to `MODELS` in `tools/disasm.py` (with its load address). Porting to a new Godox release is described step by step in `tools/README.md`.
 
 **Model quirks worth knowing:**
-- Images load behind a bootloader, not at `0x08000000`. File offset = runtime address − load address (`0x0800C000` for all except V100N at `0x08008000`). Code comments and docs use runtime addresses (`fn_XXXXXXXX` names from `disasm.py`), while patch scripts use file offsets. Keep both in comments, as existing scripts do.
+- Images load behind a bootloader, not at `0x08000000`. File offset = runtime address − load address (`0x0800C000` for all except V100N at `0x08008000` and X3N at `0x08004800`). Code comments and docs use runtime addresses (`fn_XXXXXXXX` names from `disasm.py`), while patch scripts use file offsets. Keep both in comments, as existing scripts do.
 - iT30ProN has a 44-byte integrity footer at `0xA8000` (MD5 of `file[0:0xA8000]`); its `patch.py` must recompute it after every patch.
 - Fanless models (V100N, iT30ProN) have no Tier S. R+/X+ exist only on AD600Pro II.
+- The X3N file carries a second firmware, for its hot-shoe MCU, at file offset `0xF3800` (runtime `0x08002000` on that MCU). `SUBIMAGES` in `tools/disasm.py` splits it into its own `*_hotshoe.asm` listing.
 
 ## Disassembly and docs
 
-- `models/<Model>/disasm/*.asm` are generated, multi-megabyte listings (5–11 MB). Grep them, and use `*.functions.csv` / `*.strings.txt` to locate things; never read them whole. Don't hand-edit them; regenerate with `tools/disasm.py`.
+- `models/<Model>/disasm/*.asm` are generated, multi-megabyte listings (0.5–12 MB). Grep them, and use `*.functions.csv` / `*.strings.txt` to locate things; never read them whole. Don't hand-edit them; regenerate with `tools/disasm.py`.
 - `docs/architecture.md` is the cross-model reference (platform/MCU, load addresses, update path, heat-counter design, HSS detection, thermal). Per-model routines, tables and byte-diff tables are in `models/<Model>/README.md`. `docs/tiers.md` covers tier definitions and safety.
 - Docs convention: every claim is "verified in the disassembly" unless marked 🔶 partial or ⚠️ unverified. "Verified" never means hardware-tested; hardware results are stated with an explicit date. Keep to this when adding findings.
 

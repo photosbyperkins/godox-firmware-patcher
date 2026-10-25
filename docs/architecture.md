@@ -23,8 +23,9 @@ Cross-model findings for the five supported firmwares: platform, update path, th
 | AD100Pro II | STM32F4-class; HSI 16 MHz → PLL 168 MHz; APB1 timers 84 MHz | `0x0800C000` | `0x2001BC00` | `0x0800C249` | 357,004 |
 | V100N | GD32F450/470; IRC16M → PLL 240 MHz; `TIMERSEL` set, timers 240 MHz | `0x08008000` | `0x200AD678` | `0x0800829D` | 1,001,676 |
 | iT30ProN | STM32F4-class Cortex-M4F (FPU enabled); HSI 16 MHz → PLL 168 MHz; APB1 timers 84 MHz | `0x0800C000` | `0x2001F3F0` | `0x0800C279` | 688,172 |
+| X3N (trigger, analysis only) | Artery AT32F435/437 Cortex-M4F; HICK → PLL 48 MHz; plus an STM32F0-compatible hot-shoe MCU whose image the file carries | `0x08004800` | `0x200477C0` | `0x08004AF9` | 1,019,248 |
 
-- All five are plaintext Thumb-2 application images with no header and no encryption. Peripheral addresses (GPIO at `0x40020000`, `0x40020800`, …) follow the STM32F4 memory map.
+- All six are plaintext Thumb-2 application images with no header and no encryption. Peripheral addresses (GPIO at `0x40020000`, `0x40020800`, …) follow the STM32F4 memory map.
 - Load addresses were found with `tools/disasm.py --detect`, which scores candidate bases by how many embedded pointers hit function prologues or string starts; each vector table agrees.
 - No crystal is configured; all timing derives from the internal RC oscillator (nominal ±1 %).
 
@@ -35,6 +36,7 @@ Cross-model findings for the five supported firmwares: platform, update path, th
 - **Checksums.** The AD600Pro II, AD200Pro II, AD100Pro II and V100N images carry no checksum.
 - **iT30ProN footer.** The last 44 bytes (`0xA8000`) hold the MD5 of `file[0:0xA8000]`, the name `iT30ProN_V1.02.bin`, its length, and the magic `AA 55 66 99 77 88 22 33`. Neither the application nor G3 verifies it, so the bootloader (or a newer updater) presumably does 🔶. The patcher recomputes it; a recomputed footer was accepted on hardware (2026-10-10).
 - **Restore.** Flashing the OEM image with G3 returns the unit to stock (hardware, 2026-10-09).
+- **X3N.** An 18 KB bootloader, no checksum, and the file's `0xFF` padding covers the settings page, so an update resets settings. The app re-flashes its hot-shoe MCU from the image's last part. Details: [models/X3N](../models/X3N/README.md#update-path).
 
 ## 3. Timer: one step = 100 ms
 
@@ -102,7 +104,7 @@ Power is stored as tenths of a stop below full: `P = 0` is 1/1, `P = 10` is 1/2,
 | AD200Pro II | `0x080148BE` / `0x08014914` | `0x0804143E[P]` | 24 | 1/1–1/256 (1/512 on heads 1–3) |
 | AD100Pro II | 🔶 not traced; inferred from the map (one column per ~3⅓ tenths, like the others) | `0x08032CD0[P]` | 24 | — |
 | V100N | `fn_08011670` | `fn_0800EC4C` (21 compares; `P < 3` → 21) | 21 | 1/1–1/256 |
-| iT30ProN | `fn_080109BC` | 21 thresholds (`fn_08013904`) | 21 | 1/1–1/128 (1/1–1/16 in HSS) |
+| iT30ProN | `fn_080109BC` | 21 thresholds (`fn_080109BC`, called from `fn_08013B54` at `0x08013C64`) | 21 | 1/1–1/128 (1/1–1/16 in HSS) |
 
 In TTL mode (mode bits = 0) the column comes from a 0–100 TTL power value, computed from pre-flash metering and FEC, through a 40/50/…/100 threshold ladder: `0x20000048` (AD600), `0x2000015C` (AD200), `0x2000002A` (AD100), `0x2000055B` (V100N), `0x200005C2` (iT30).
 
@@ -113,7 +115,7 @@ Selecting HSS sets bit 4 (`0x10`) of a mode byte. The trigger dispatcher turns t
 | Model | Mode byte | Pulse loop | Table flag | Flag timeout |
 |---|---|---|---|---|
 | AD600Pro II | `0x2000009D` | 105 (`fn_0801F6C0`, `cmp r4,#0x69` at `0x0801F796`) | `0x200000DD` | — |
-| AD200Pro II | `0x20000004` | 100 (`0x08013F1C`); 105 wireless (`0x08019E80`) | `0x2000004B` | `[+0x12]` = 3 × 5 ms |
+| AD200Pro II | `0x20000004` | 100 (`0x08013F1C`); 100 wireless (`0x08019E78`) | `0x2000004B` | `[+0x12]` = 3 × 5 ms |
 | AD100Pro II | `0x20000034` | 100 (`fn_08012334`); 105 wireless (`fn_08017A8C`) | `0x20000035` (`[+0xD]`) | `[+0x24]` = 3 × 5 ms |
 | V100N | `0x200004D3` | 80 (`0x0800A2D0`, `fn_0801F698`) | `0x2000051F` | `[+0xC]` = 10 × 5 ms |
 | iT30ProN | `0x2000053A` | 80 | `0x20000585` | `[+0xC]` = 10 × 5 ms |

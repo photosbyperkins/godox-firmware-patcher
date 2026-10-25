@@ -66,7 +66,7 @@ Charge-inhibit flag: `0x2000007B`.
 
 | Step | Evidence |
 |---|---|
-| Row = `[0x20000001] & 7`, the zoom index 0–4 = 28 / 35 / 50 / 70 / 85 mm (clamped in `fn_08013718` at `0x08013BF4`; formatted as `"%2dmm"` from table `0x080340F4` in `fn_08016024` at `0x080160BA`). Rows 5–10 are unreachable padding. | `0x08011008`–`0x08011028` |
+| Row = `[0x20000001] & 7`, the zoom index 0–4 = 28 / 35 / 50 / 70 / 85 mm (clamped in `fn_08013918` at `0x08013BF4`; formatted as `"%2dmm"` from table `0x080340F4` in `fn_08016024` at `0x080160BA`). Rows 5–10 are unreachable padding. | `0x08011008`–`0x08011028` |
 | Column 0–24 = `0x08032CD0[P]`, `P` from `0x20000116` / `0x20000117`. `P = 0` → 24; the map drops one column per ~3⅓ tenths of a stop, so column 24 = 1/1. TTL (low 2 bits of `[0x20000034]` = 0): thresholds on `[0x2000002A]` 40/50/…/100 → 3/6/…/24. | `0x08010FF2`–`0x080110A6` |
 | Outside cooldown (`[+0xB] = 0`): idle timer = 3000, then add to `[+0x20]`. | `0x080110A8`–`0x080110BC` |
 | At `≥ 6000` (`0x1770`): `[+0x0] = 10`, `0x2000007B = 1`, window = 3000, `[+0xB] = 1`. | `0x080110C0`–`0x080110DC` |

@@ -17,6 +17,14 @@ Reverse-engineering notes and deterministic patchers that build custom firmware 
 
 No build has been endurance-tested. Restoring OEM firmware with Godox G3 is confirmed working (2026-10-09).
 
+### Analysed, not patched
+
+| Model | Type | OEM image | Docs |
+|---|---|---|---|
+| X3 (Nikon) | 2.4 GHz TTL radio trigger with touchscreen | `X3_N_v1.27_app.bin` | [models/X3N](models/X3N/README.md) |
+
+A trigger has no heat counter or fan, so the tiers don't apply. The X3N notes cover its two processors, the update path, the one-app-for-all-X3-variants design and what could be modified.
+
 ## Tiers
 
 | Code | Tier | Change | Single-burst limit | Recovery between bursts |
@@ -87,7 +95,7 @@ Requires Windows 10/11, [Godox G3](https://www.godox.com/firmware-flash/) (`Godo
 │   └── architecture.md        cross-model reverse-engineering reference
 ├── models/<Model>/
 │   ├── README.md              addresses, byte diffs, build hashes for that model
-│   ├── patch.py               builds every tier for that model
+│   ├── patch.py               builds every tier for that model (none for the X3N)
 │   └── disasm/                .asm listing, functions.csv, strings.txt
 ├── tools/
 │   ├── README.md              tool usage, disassembly and porting notes
@@ -107,6 +115,7 @@ Proprietary files are git-ignored: OEM `.bin` images and Godox PDF manuals kept 
 - [docs/tiers.md](docs/tiers.md) — what each tier changes, shot counts per model, safety rationale.
 - [docs/architecture.md](docs/architecture.md) — load addresses, MCUs and timers, the shared heat-counter design, HSS detection, thermal sensors, image format, open questions.
 - `models/<Model>/README.md` — per-model routines, tables, byte diffs and build hashes.
+- [models/X3N/README.md](models/X3N/README.md) — X3 trigger (Nikon): platform, update path, hot-shoe MCU, radio, UI and modification assessment.
 - [tools/README.md](tools/README.md) — patcher, disassembler, Ghidra/IDA import, porting to a new Godox release.
 - [CHANGELOG.md](CHANGELOG.md) — build history.
 
