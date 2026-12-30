@@ -11,14 +11,20 @@ Supports:
   4. Headless CLI mode (`--tier S|R|X|R+|X+|all`).
 """
 
+from __future__ import annotations  # tkinter may be missing; keep its names out of signatures
+
 import argparse
 import ctypes
 import os
 import subprocess
 import sys
-import tkinter as tk
-from tkinter import filedialog, messagebox
 from typing import Dict, List, Optional, Tuple
+
+try:
+    import tkinter as tk
+    from tkinter import filedialog, messagebox
+except ImportError:  # headless mode (--tier) works without Tk
+    tk = None
 
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 if TOOLS_DIR not in sys.path:
@@ -414,13 +420,8 @@ class PatcherApp:
             child.destroy()
         self._tier_cards.clear()
 
-        msg = placeholder_text or (
-            "Supported official OEM firmware files:\n\n"
-            "•  Godox AD600Pro II   (AD600PROII_v1.08.bin)\n"
-            "•  Godox AD200Pro II   (AD200ProII_V1.05.bin)\n"
-            "•  Godox AD100Pro II   (AD100ProII_RF433V1_07.bin)\n"
-            "•  Godox V100N         (V100N_V1.04.bin)\n"
-            "•  Godox iT30ProN      (iT30ProN_V1.02.bin)"
+        msg = placeholder_text or "Supported official OEM firmware files:\n\n" + "\n".join(
+            f"•  {m.display_name}   ({m.oem_filename})" for m in core.MODEL_SPECS
         )
 
         empty_box = tk.Frame(
@@ -449,6 +450,7 @@ class PatcherApp:
         title_text: str,
         badge_text: str,
         subtitle_text: Optional[str] = None,
+        risk_text: str = "",
     ) -> None:
         card = tk.Frame(
             self.tiers_container,
@@ -503,10 +505,26 @@ class PatcherApp:
                 bg=BG_ROW,
                 anchor="w",
                 justify=tk.LEFT,
+                wraplength=580,
                 cursor="hand2",
             )
             sub_lbl.pack(fill=tk.X, padx=(24, 4), pady=(1, 0))
             recolor_widgets.append(sub_lbl)
+
+        if risk_text:
+            risk_lbl = tk.Label(
+                card,
+                text=f"⚠  {risk_text}",
+                font=("Segoe UI", 8),
+                fg=ACCENT_AMBER,
+                bg=BG_ROW,
+                anchor="w",
+                justify=tk.LEFT,
+                wraplength=580,
+                cursor="hand2",
+            )
+            risk_lbl.pack(fill=tk.X, padx=(24, 4), pady=(1, 0))
+            recolor_widgets.append(risk_lbl)
 
         for w in recolor_widgets:
             if w is not rb:
@@ -557,6 +575,7 @@ class PatcherApp:
                 title_text=f"Tier {tier.tier_key} · {tier.name}",
                 badge_text=f"v{tier.version_str}  ({tier.output_filename})",
                 subtitle_text=tier.summary,
+                risk_text=tier.risk,
             )
 
         ver_range = f"{model.tiers[0].version_str} – {model.tiers[-1].version_str}"
@@ -567,12 +586,13 @@ class PatcherApp:
             subtitle_text=None,
         )
 
-        # Dynamically adjust window height so 5-tier AD600Pro II and 2-tier V100N both fit comfortably
-        target_height = 470 + len(model.tiers) * 58
-        cur_w = max(self.root.winfo_width(), 680)
-        self.root.geometry(f"{cur_w}x{min(target_height, 740)}")
-
         self._on_tier_selected()
+
+        # Fit the window to its content, so 5-tier AD600Pro II and 2-tier V100N both show every card
+        self.root.update_idletasks()
+        cur_w = max(self.root.winfo_width(), 680)
+        height = min(max(self.root.winfo_reqheight(), 520), self.root.winfo_screenheight() - 80)
+        self.root.geometry(f"{cur_w}x{height}")
 
     def load_firmware_file(self, file_path: str) -> None:
         file_path = os.path.abspath(file_path.strip().strip('"'))
@@ -655,6 +675,9 @@ class PatcherApp:
         tier_keys = [t.tier_key for t in model.tiers] if choice == "ALL" else [choice]
         out_dir = self.output_dir_var.get().strip() or os.path.dirname(self.detection.file_path)
 
+        if not self._confirm_risk([t for t in model.tiers if t.tier_key in tier_keys and t.risk]):
+            return
+
         try:
             built_files = core.build_selected_tiers(
                 source_file_path=self.detection.file_path,
@@ -677,6 +700,23 @@ class PatcherApp:
         self.open_folder_btn.configure(bg=ACCENT_GREEN, fg="#ffffff")
         self.root.after(2500, lambda: self.open_folder_btn.configure(bg=BG_CARD, fg=FG_PRIMARY))
 
+    def _confirm_risk(self, risky: List[core.TierOption]) -> bool:
+        """Ask before building tiers that loosen a heat protection. True = go on."""
+        if not risky:
+            return True
+        lines = "\n".join(f"•  Tier {t.tier_key} ({t.name}): {t.risk}" for t in risky)
+        return messagebox.askokcancel(
+            "This loosens heat protection",
+            f"{lines}\n\n"
+            "The shot counter protects the flash circuit from heat that builds up faster than the "
+            "temperature sensors can react. No build has been endurance-tested. Overheating can "
+            "damage the flash or start a fire.\n\n"
+            "Build anyway?",
+            icon=messagebox.WARNING,
+            default=messagebox.CANCEL,
+            parent=self.root,
+        )
+
     def open_output_folder(self) -> None:
         folder = self.output_dir_var.get().strip()
         if not folder or not os.path.isdir(folder):
@@ -690,20 +730,26 @@ class PatcherApp:
 
 
 def run_cli(file_path: str, tier_arg: str, output_dir: Optional[str]) -> int:
-    det = core.identify_firmware(file_path)
-    print(det.message)
-    if det.status != "oem_match" or det.model is None:
+    """Headless build. Returns the exit status; problems are one line on stderr."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")  # e.g. a cp1252 console and the text "2×"
+    try:
+        det = core.identify_firmware(file_path)
+        if det.status != "oem_match" or det.model is None:
+            print(f"Error: {det.message}", file=sys.stderr)
+            return 1
+        print(det.message)
+
+        wanted = tier_arg.upper()
+        tier_keys = [t.tier_key for t in det.model.tiers] if wanted == "ALL" else [wanted]
+        for b in core.build_selected_tiers(file_path, det.model, tier_keys, output_dir):
+            print(f"[OK] {b.output_path}  (SHA-256 {b.sha256})")
+            if b.tier.risk:
+                print(f"     Warning: {b.tier.risk}")
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
         return 1
-
-    model = det.model
-    if tier_arg.upper() == "ALL":
-        tier_keys = [t.tier_key for t in model.tiers]
-    else:
-        tier_keys = [tier_arg.upper()]
-
-    built = core.build_selected_tiers(file_path, model, tier_keys, output_dir)
-    for b in built:
-        print(f"[✓] Verified {b.tier.output_filename} -> {b.output_path}")
     return 0
 
 
@@ -743,6 +789,10 @@ def main() -> None:
         if not args.firmware_file:
             parser.error("--tier requires a firmware_file path")
         sys.exit(run_cli(args.firmware_file, args.tier, args.output_dir))
+
+    if tk is None:
+        parser.error("the app window needs tkinter, which this Python lacks. "
+                     "Install it, or build without a window: FILE --tier S|R|X|R+|X+|all")
 
     enable_windows_high_dpi()
     root = create_root_window()

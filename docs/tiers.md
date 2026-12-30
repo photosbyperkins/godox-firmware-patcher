@@ -28,10 +28,12 @@ On the AD100Pro II, V100N and iT30Pro, Tier R already doubles both the primary a
 
 | Model | S `.01` | R `.02` | X `.03` | R+ `.04` | X+ `.05` |
 |---|---|---|---|---|---|
-| AD600Pro II | `1.08.01` | `1.08.02` | `1.08.03` | `1.08.04` | `1.08.05` |
+| AD600Pro II v1.08 | `1.08.01` | `1.08.02` | `1.08.03` | `1.08.04` | `1.08.05` |
+| AD600Pro II v1.13 | `1.13.01` | `1.13.02` | `1.13.03` | `1.13.04` | `1.13.05` |
 | AD200Pro II | `V1.05.01` | `V1.05.02` | `V1.05.03` | — | — |
 | AD100Pro II | `1.07.01` | `1.07.02` | `1.07.03` | — | — |
-| V100N | — (fanless) | `V1.04.02` | `V1.04.03` | — | — |
+| V100N V1.04 | — (fanless) | `V1.04.02` | `V1.04.03` | — | — |
+| V100N V1.05 | — (fanless) | `V1.05.02` | `V1.05.03` | — | — |
 | iT30Pro (Nikon) | — (fanless) | `V1.02.02` | `V1.02.03` | — | — |
 
 The AD600Pro II and AD100Pro II store the version as an 8-byte text slot, so their builds drop the leading `v`/`V`.
@@ -47,6 +49,8 @@ Shots are counted from an empty counter in a continuous burst at 1/1 power until
 | AD100Pro II | 60–100 by zoom (28 → 85 mm) / 60 (throttle from 32) | 75 (throttle from 40) | 5.0 → 10.0 pts/s | 6.0 → 12.0 pts/s | 300 s (secondary 180 s) |
 | V100N | 70–100 by zoom (20 → 200 mm) / 60 (throttle from 35 / 30) | 75 (throttle from 38) | 10 → 20 pts/s | 10 → 20 pts/s | 300 s (secondary 120 s) |
 | iT30Pro (Nikon) | 30 (diffuser retracted) or 20 (extended) / 40 (throttle from 10 / 7 / 14) | 50 (throttle from 17) | 13.3 → 26.7 pts/s | 13.3 → 26.7 pts/s | 300 s (secondary 240 s) |
+
+The numbers are the same for both supported versions of the AD600Pro II and V100N, whose heat counters did not change. AD600Pro II v1.13 does fire HSS differently: at 1/1 the pulses are the same, from 1/2 to 1/8 their total on-time is within about ±3 % of v1.08, and it rises to about +16 % near 1/256, where a flash produces little heat ([details](../models/AD600ProII/README.md#hss-output)).
 
 AD200Pro II head groups: **A** = H200, H200 II, AD-L; **B** = H200R, H200J, H200J II, R200 (see [its README](../models/AD200ProII/README.md#table-selection)). The H200 II raises the primary threshold to 7500 but adds a 6000-point secondary throttle, so shots past 40 (normal) or 33 (HSS) get a 0.5–1.7 s recycle delay.
 
@@ -71,7 +75,7 @@ AD200Pro II head groups: **A** = H200, H200 II, AD-L; **B** = H200R, H200J, H200
 
 Lower-risk options that change no protection logic:
 
-- Tier S on models with a fan (AD600Pro II branch patch at `0x080174BC`, AD100Pro II at `0x080143A2`, AD200Pro II with an H200 II head).
+- Tier S on models with a fan (AD600Pro II branch patch at `0x080174BC`, or `0x08017B5C` in v1.13, AD100Pro II at `0x080143A2`, AD200Pro II with an H200 II head).
 - An extension head (e.g. H600P) to move the tube away from the body electronics.
 - Turning the modelling lamp off during bursts.
 - Two strobes at lower power instead of one at full power.

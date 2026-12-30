@@ -25,23 +25,27 @@ Profiles (base V1.07):
   Repeated-burst protection: Reduced (fan-assisted).
 """
 
-import sys
 import os
-import hashlib
-import struct
+import sys
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.insert(0, os.path.join(REPO_ROOT, "tools"))
 import fwversion  # noqa: E402
+import patchlib  # noqa: E402
+from patchlib import Base, patch_bytes, patch_drain, patch_halfwords  # noqa: E402
 
-EXPECTED_SHA256 = "5dd2dd434e0ca531a57fd5ad397a9de1cf4e8acf2374aa6bfc5d7fed17c135dc"
-EXPECTED_SIZE = 357004
-GODOX_VERSION = (1, 7)
-OUT_PREFIX = "AD100ProII"
+MODEL_ID = "AD100ProII"
+OUT_PREFIX, V_PREFIX = "AD100ProII", "V"
+BASES = {
+    (1, 7): Base("AD100ProII_RF433V1_07.bin", 357004,
+                 "5dd2dd434e0ca531a57fd5ad397a9de1cf4e8acf2374aa6bfc5d7fed17c135dc",
+                 source="request it from Godox support (it is not on the public download page)"),
+}
+TIERS = ("S", "R", "X")
 
 BASE_ADDR = 0x0800C000
 
-# Offsets (file offset = memory address - BASE_ADDR)
+# File offsets (= runtime address - BASE_ADDR)
 # Fan control routine (fn_08014370):
 # 0x080143A2: ldrb r1, [r5] (0x29 0x78) -> b #0x80143ee (0x24 0xE0)
 FAN_BRANCH_OFFSET = 0x080143A2 - BASE_ADDR   # 0x83A2
@@ -71,123 +75,41 @@ SUPER_HSS_ROW_M10    = [18]*6 + [29]*3 + [37]*3 + [48]*4 + [56, 48, 56] + [69]*3
 VER_STRINGS = [0x239FC, 0x24484]
 
 
-def load_base(input_path):
-    if not os.path.exists(input_path):
-        print(f"Error: Base firmware not found: {input_path}")
-        return None
-    with open(input_path, "rb") as f:
-        data = bytearray(f.read())
-    if len(data) != EXPECTED_SIZE:
-        print(f"Warning: File size is {len(data)}, expected {EXPECTED_SIZE}")
-    file_hash = hashlib.sha256(data).hexdigest()
-    if file_hash != EXPECTED_SHA256:
-        print(f"Warning: SHA256 mismatch (got {file_hash})")
-    return data
-
-
 def apply_fan(data):
-    if data[FAN_BRANCH_OFFSET] != 0x29 or data[FAN_BRANCH_OFFSET + 1] != 0x78:
-        raise ValueError(f"Unexpected bytes at fan branch offset 0x{FAN_BRANCH_OFFSET:X}")
-    data[FAN_BRANCH_OFFSET] = 0x24
-    data[FAN_BRANCH_OFFSET + 1] = 0xE0
+    patch_bytes(data, FAN_BRANCH_OFFSET, b"\x29\x78", b"\x24\xE0", "fan branch")
 
 
 def apply_decay(data):
-    # Primary accumulator decay: 25 -> 50 pts
-    if data[DECAY_PRI_CMP_OFF] != 0x19 or data[DECAY_PRI_SUB_OFF] != 0x19:
-        raise ValueError(f"Unexpected bytes at primary decay offsets (0x{DECAY_PRI_CMP_OFF:X})")
-    data[DECAY_PRI_CMP_OFF] = 50
-    data[DECAY_PRI_SUB_OFF] = 50
-
-    # Secondary accumulator decay: 30 -> 60 pts
-    if data[DECAY_SEC_CMP_OFF] != 0x1E or data[DECAY_SEC_SUB_OFF] != 0x1E:
-        raise ValueError(f"Unexpected bytes at secondary decay offsets (0x{DECAY_SEC_CMP_OFF:X})")
-    data[DECAY_SEC_CMP_OFF] = 60
-    data[DECAY_SEC_SUB_OFF] = 60
+    patch_drain(data, DECAY_PRI_CMP_OFF, DECAY_PRI_SUB_OFF, 0, 25, 50, "primary drain")
+    patch_drain(data, DECAY_SEC_CMP_OFF, DECAY_SEC_SUB_OFF, 0, 30, 60, "secondary drain")
 
 
 def apply_hss(data):
     for mode in range(NUM_MODES):
-        off = HSS_TABLE_OFFSET + mode * (ENTRIES_PER_MODE * 2)
-        row = list(struct.unpack_from(f"<{ENTRIES_PER_MODE}H", data, off))
-        expected_orig = ORIGINAL_HSS_ROW_M10 if mode == 10 else ORIGINAL_HSS_ROW_STD
-        super_target = SUPER_HSS_ROW_M10 if mode == 10 else SUPER_HSS_ROW_STD
-
-        if row != expected_orig:
-            raise ValueError(f"HSS table mode {mode} at 0x{off:X} does not match expected template")
-
-        for i, val in enumerate(super_target):
-            struct.pack_into("<H", data, off + i * 2, val)
+        last = mode == NUM_MODES - 1
+        patch_halfwords(data, HSS_TABLE_OFFSET + mode * ENTRIES_PER_MODE * 2,
+                        ORIGINAL_HSS_ROW_M10 if last else ORIGINAL_HSS_ROW_STD,
+                        SUPER_HSS_ROW_M10 if last else SUPER_HSS_ROW_STD, f"HSS table row {mode}")
 
 
-def apply_version(data, tier):
-    old = "V" + fwversion.godox_version(*GODOX_VERSION)        # "V1.07"
-    new = fwversion.build_version(*GODOX_VERSION, tier)        # "1.07.02"
+def apply_version(data, version, tier):
+    old = "V" + fwversion.godox_version(*version)              # "V1.07"
+    new = fwversion.build_version(*version, tier)              # "1.07.02"
     for off in VER_STRINGS:
         fwversion.replace_cstring(data, off, old, new)
 
 
-def build_profile(base_data, profile, output_dir):
+def build_image(base_data, version, tier):
+    """Return the patched image as bytes. Raises ValueError if any original byte differs."""
     data = bytearray(base_data)
-    # All custom profiles enable continuous fan operation
     apply_fan(data)
-
-    if profile in ("R", "X"):
+    if tier in ("R", "X"):
         apply_decay(data)
-    if profile == "X":
+    if tier == "X":
         apply_hss(data)
-
-    apply_version(data, profile)
-
-    output_path = os.path.join(output_dir, fwversion.output_name(OUT_PREFIX, "V", *GODOX_VERSION, profile))
-    with open(output_path, "wb") as f:
-        f.write(data)
-    out_hash = hashlib.sha256(data).hexdigest()
-    print(f"[+] Built {fwversion.tier_label(*GODOX_VERSION, profile)}: {os.path.basename(output_path)} (SHA256: {out_hash})")
-    return out_hash
-
-
-def find_base_file(script_dir, filename):
-    if len(sys.argv) > 1:
-        if sys.argv[1] in ("-h", "--help"):
-            print(f"Usage: python patch.py [path_to_{filename}]")
-            print(f"Builds custom firmware profiles from official OEM {filename}.")
-            sys.exit(0)
-        candidate = sys.argv[1]
-        if os.path.exists(candidate):
-            return candidate
-        print(f"[-] Error: Specified file not found: {candidate}")
-        sys.exit(1)
-
-    candidates = [
-        os.path.join(script_dir, filename),
-        os.path.join(REPO_ROOT, "_local_godox_assets", "AD100ProII", filename),
-        os.path.join(REPO_ROOT, filename)
-    ]
-    for c in candidates:
-        if os.path.exists(c):
-            return c
-
-    print(f"[-] Error: Official base firmware '{filename}' not found.")
-    print("    To build custom firmwares, please obtain the official firmware:")
-    print("    1. Request official V1.07 from Godox support (it is not on the public download page)")
-    print(f"    2. Place '{filename}' in this directory, or run:")
-    print(f"       python patch.py <path_to_{filename}>")
-    sys.exit(1)
-
-
-def main():
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    base_file = find_base_file(script_dir, "AD100ProII_RF433V1_07.bin")
-    base_data = load_base(base_file)
-    if not base_data:
-        sys.exit(1)
-
-    print(f"[*] Building Godox AD100Pro II Custom Firmwares from: {base_file}")
-    for profile in ("S", "R", "X"):
-        build_profile(base_data, profile, script_dir)
-    print("[+] All profiles built successfully.")
+    apply_version(data, version, tier)
+    return bytes(data)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(patchlib.main(MODEL_ID, BASES))

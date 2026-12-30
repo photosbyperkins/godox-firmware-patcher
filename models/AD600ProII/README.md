@@ -5,17 +5,18 @@
 | | |
 |---|---|
 | OEM image | `AD600PROII_v1.08.bin` · 407,384 bytes · SHA-256 `33e327457bef0023af5254153a990a572c6a3afeb792fdb84e5bf137613bf910` |
-| Platform | STM32F4-class, HSI 16 MHz → 168 MHz · load `0x0800C000` · SP `0x20018570` · reset `0x0800C1A1` |
+| | `AD600PROII_v1.13.bin` · 416,116 bytes · SHA-256 `388518e9d8ef666dde5d36d8a70aa2038ee50ba535705c0390284a6fd3868c0e` |
+| Platform | STM32F4-class, HSI 16 MHz → 168 MHz · load `0x0800C000` · SP `0x20018570` (v1.13: `0x200185E8`) · reset `0x0800C1A1` |
 | File offset | address − `0x0800C000` |
 | Patcher | [`patch.py`](patch.py) → Tiers S, R, X, R+, X+ |
-| Disassembly | [`disasm/AD600PROII_v1.08.asm`](disasm/AD600PROII_v1.08.asm) |
-| Hardware | `1.08.04` flashed with G3; version display and continuous Level 2 fan confirmed (2026-10-10). Other tiers code-verified only. |
+| Disassembly | [`disasm/AD600PROII_v1.08.asm`](disasm/AD600PROII_v1.08.asm), [`disasm/AD600PROII_v1.13.asm`](disasm/AD600PROII_v1.13.asm) |
+| Hardware | `1.08.04` flashed with G3; version display and continuous Level 2 fan confirmed (2026-10-10). Other tiers, and every v1.13 build, code-verified only. |
 
-Status marks and notation: [architecture.md › Conventions](../../docs/architecture.md#conventions).
+Status marks and notation: [architecture.md › Conventions](../../docs/architecture.md#conventions). Addresses are for v1.08 unless marked; [Differences in v1.13](#differences-in-v113) maps them.
 
 ## Builds
 
-The 8-byte version slot holds at most 7 characters, so the version is shown as `1.08.TT` without the leading `v`.
+The 8-byte version slot holds at most 7 characters, so the version is shown as `1.08.TT` or `1.13.TT` without the leading `v`.
 
 | Tier | File | Version | SHA-256 |
 |---|---|---|---|
@@ -24,6 +25,13 @@ The 8-byte version slot holds at most 7 characters, so the version is shown as `
 | X Super | `AD600PROII_v1.08.03_super.bin` | `1.08.03` | `a9b4b0f5fc18a44d1e0af5a1e03db9da199fabfdcc4737c6a7f8f734cd780d27` |
 | R+ Recovery+ | `AD600PROII_v1.08.04_recovery_plus.bin` | `1.08.04` | `69b27c2789c9604db6aa6bab507e02303f3fb3f07c308076b1c17eb11a849114` |
 | X+ Super+ | `AD600PROII_v1.08.05_super_plus.bin` | `1.08.05` | `c62e16a60bee7cf534469e19dfc6acf21f821b7c3ecc570063099c58e2e0109e` |
+| S Studio | `AD600PROII_v1.13.01_studio.bin` | `1.13.01` | `9264c4ff3d39031b4f5504d239c9f06fb119eb2a6a27368f284c8cc76512d00f` |
+| R Recovery | `AD600PROII_v1.13.02_recovery.bin` | `1.13.02` | `f599625c7dbd3cfc36fd4d8f3e6f620ab2312a5672742e2479b6f74804426894` |
+| X Super | `AD600PROII_v1.13.03_super.bin` | `1.13.03` | `68e51d6566a84146f7c1881420c6de629649fe6591579853312547e77b725ea7` |
+| R+ Recovery+ | `AD600PROII_v1.13.04_recovery_plus.bin` | `1.13.04` | `33f34a61b027eb93e22f740f61410a63058aee646ac497a04426f197d641f475` |
+| X+ Super+ | `AD600PROII_v1.13.05_super_plus.bin` | `1.13.05` | `7bda7034c5b083a5d757ce6a02864239757782ee61b0d8a91b8d16577a75b4b0` |
+
+What each tier does is the same on both versions:
 
 | Tier | Fan | Primary drain | Secondary drain | Burst throttle | 1/1 burst: normal / HSS |
 |---|---|---|---|---|---|
@@ -36,7 +44,7 @@ The 8-byte version slot holds at most 7 characters, so the version is shown as `
 
 ### Byte diff
 
-| File offset | Address | Stock → patched | Effect | Tiers |
+| File offset (v1.08) | Address (v1.08) | Stock → patched | Effect | Tiers |
 |---|---|---|---|---|
 | `0xB4BC` | `0x080174BC` | `1D D0` → `1D E0` | `beq 0x080174FA` → `b`: always take the fan Level 2 path | all |
 | `0x76CC` | `0x080136CC` | `28 29` → `50 29` | primary drain compare `cmp r1,#40` → `#80` | R, X, R+, X+ |
@@ -48,7 +56,45 @@ The 8-byte version slot holds at most 7 characters, so the version is shown as `
 | `0xF738`–`0xF73F` | `0x0801B738` | `v1.08\0\0\0` → `1.08.TT\0` | Device Info version | all |
 | `0x123FC`–`0x12403` | `0x0801E3FC` | `v1.08\0\0\0` → `1.08.TT\0` | Settings menu version | all |
 
-Bytes changed: S 15, R 17, X 45, R+ 19, X+ 48.
+Bytes changed: S 15, R 17, X 45, R+ 19, X+ 48 (both versions).
+
+## Differences in v1.13
+
+Godox's note (2026-09-15): "Optimized high-speed sync performance and updated the Mask function." Checked by comparing every function of both images with moved addresses masked: 40 of v1.08's 1,215 functions changed or went away. None of them is a protection routine.
+
+**Unchanged, instruction for instruction and constant for constant:** heat-counter add, drain and reset, the forced cooldown, both thermistor routines with their thresholds, the fan decision and driver, the error codes, the charge gate, the cost tables and the power map.
+
+| Item | v1.08 | v1.13 |
+|---|---|---|
+| Fan branch | `0x080174BC` (`0xB4BC`) → `0x080174FA` | `0x08017B5C` (`0xBB5C`) → `0x08017B9A` |
+| Primary drain `cmp` / `subs` | `0x080136CC` / `0x080136D0` | `0x08013CB8` (`0x7CB8`) / `0x08013CBC` (`0x7CBC`) |
+| Secondary drain `cmp` / `subs` | `0x08013744` / `0x08013748` | `0x08013D30` (`0x7D30`) / `0x08013D34` (`0x7D34`) |
+| Burst throttle branch | `0x0801361C` → `0x08013632` | `0x08013C08` (`0x7C08`) → `0x08013C1E` |
+| Power map / normal / HSS cost table | `0x0803985C` / `0x080398B8` / `0x080398F0` | `0x0803B07C` / `0x0803B0D8` / `0x0803B110` (`0x2F110`) |
+| Version slots | `0x0801B738`, `0x0801E3FC` | `0x0801C760` (`0x10760`; ADR `0x0801C5C0`, `0x0801C5E6`), `0x0801F74C` (`0x1374C`; `0x0801F6AC`, `0x0801F86E`) |
+| Add / reset / drain | `fn_080134E4` / `fn_08013664` / `fn_08013694` | `fn_08013AD0` / `fn_08013C50` / `fn_08013C80` |
+| Forced cooldown · error codes | `fn_080103B4` · `fn_080103E0` | `fn_08010768` · `fn_08010794` |
+| NTC A / NTC B | `fn_08017120` / `fn_080172D8` | `fn_080177C0` / `fn_08017978` |
+| Fan decision / driver · charge gate | `fn_08017480` / `fn_08010E74` · `fn_08011328` | `fn_08017B20` / `fn_08011230` · `fn_080116F4` |
+| Charge inhibit · cooldown · HSS flag | `0x200000DB` · `0x200000DC` · `0x200000DD` | `0x200000ED` · `0x200000EE` · `0x200000EF` |
+
+The state struct stays at `0x20000046`, but new fields push the later ones back. `[+0x0]`–`[+0x7]` keep their place:
+
+| Field | Stage | 5 ms prescaler | Idle timer | **Primary** | Window | HSS flag timeout | Secondary window | **Secondary** |
+|---|---|---|---|---|---|---|---|---|
+| v1.08 | `+0x8` | `+0x9` | `+0xC` | `+0xE` | `+0x10` | `+0x12` | `+0x14` | `+0x16` |
+| v1.13 | `+0xA` | `+0xE` | `+0x12` | `+0x14` | `+0x16` | `+0x18` | `+0x1A` | `+0x1C` |
+
+### HSS output
+
+What v1.13 changes is the light output in HSS (`fn_0801F6C0` → `fn_08020CB0`), still 105 pulses:
+
+- **Pulse tables.** Width/period pairs for manual (`0x08039584` → `0x0803ADA4`, 81 entries) and TTL (`0x080396C8` → `0x0803AEE8`, 101 entries). v1.13 uses period 30 at every power; v1.08 used 30–40 at low power. The 1/1 entry is the same (width 526, period 30).
+- **First-pulse boost.** At widths ≤ 180 the first pulses are 7–20 counts wider, fading to none by pulse 8–13 (`0x08020D56`–`0x08020DAC`, `0x08020DD4`–`0x08020DF2`).
+- **Pre-pulses.** Three short ones in place of one long one at widths ≤ 200 (`0x08020CE8`–`0x08020D50`).
+- **TTL.** A signed correction (−10 … +2) from `fn_0802073E` is added to the HSS TTL power at `0x0800F2B2` before it is stored in `[+0x2]`, the value the heat counter also uses. 🔶 What selects it (`[+0x8]`) is not traced.
+
+Total on-time per HSS flash (tables plus boost), v1.13 against v1.08: 1/1 the same, 1/2 +3 %, 1/4 −3 %, 1/8 ±0 %, 1/16 +3 %, 1/64 +7 %, 1/256 +13 %; at most about +16 %. The cost table did not change, so at very low HSS power each flash is slightly under-counted compared with v1.08, on the stock firmware too. 🔶 Calculated from the tables, not measured.
 
 ## Heat counter
 

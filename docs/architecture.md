@@ -4,6 +4,8 @@ Cross-model findings for the five supported firmwares: platform, update path, th
 
 **Last audited:** 2026-10-13 · **Bases:** AD600Pro II v1.08, AD200Pro II V1.05, AD100Pro II V1.07, V100N V1.04, iT30ProN V1.02
 
+**Newer versions, audited 2026-12-29:** AD600Pro II v1.13 uses the same routines at other addresses ([map](../models/AD600ProII/README.md#differences-in-v113)); the addresses below are v1.08. V100N V1.05 has the same main application apart from two version digits, so every V100N address below holds for both.
+
 ## Conventions
 
 | | |
@@ -34,6 +36,7 @@ Cross-model findings for the five supported firmwares: platform, update path, th
 - **Bootloader.** The USB bootloader occupies flash below the application (`0x08000000` up to the load address) and is not written by an update. A cross-model flash (AD100Pro II image onto an AD200Pro II) left the unit blinking with a blank screen; re-flashing the correct image with G3 restored it (hardware, 2026-10-14).
 - **Godox G3.** `Godox_G3_v1.1.exe` checks only `file_size ≤ 0x100000` (`0x00404D1B`) and streams the file in 1 KB blocks over USB HID. It performs no checksum, MD5 or signature check, and does not compare the file name with anything.
 - **Checksums.** The AD600Pro II, AD200Pro II, AD100Pro II and V100N images carry no checksum.
+- **Hot-shoe firmware.** The Nikon models carry a second image for the Cortex-M0-class MCU behind the hot shoe (runtime `0x08002000` there): V100N at file `0xF0000`, iT30ProN at `0xA0000` (32 KB, up to the footer), X3N at `0xF3800`. V100N V1.05 differs from V1.04 only in this image, its padding and two version digits, so Godox's Z8/Z9 misfire fix is in the hot-shoe firmware. The iT30ProN V1.02 file, with the same release note, carries the same 32 KB byte for byte.
 - **iT30ProN footer.** The last 44 bytes (`0xA8000`) hold the MD5 of `file[0:0xA8000]`, the name `iT30ProN_V1.02.bin`, its length, and the magic `AA 55 66 99 77 88 22 33`. Neither the application nor G3 verifies it, so the bootloader (or a newer updater) presumably does 🔶. The patcher recomputes it; a recomputed footer was accepted on hardware (2026-10-10).
 - **Restore.** Flashing the OEM image with G3 returns the unit to stock (hardware, 2026-10-09).
 - **X3N.** An 18 KB bootloader, no checksum, and the file's `0xFF` padding covers the settings page, so an update resets settings. The app re-flashes its hot-shoe MCU from the image's last part. Details: [models/X3N](../models/X3N/README.md#update-path).
@@ -147,5 +150,5 @@ The thermistor paths are independent of the heat counter, and no tier modifies t
 2. ⚠️ Endurance of every non-S tier, especially on the fanless V100N and iT30Pro.
 3. 🔶 Which component checks the iT30ProN MD5 footer (bootloader or a newer updater).
 4. ⚠️ Physical location of the AD100Pro II thermistor.
-5. ⚠️ The iT30ProN app has a "Hot Shoe Upgrading" screen (`0x0802F278`), suggesting a separately updated hot-shoe subsystem; what V1.02 changed there is unknown.
+5. 🔶 How the V100N and iT30ProN apps decide to re-flash their hot-shoe MCU ("Hot Shoe Upgrading", iT30ProN `0x0802F278`). The image itself is identified (§2); the update protocol is only traced on the X3N.
 6. ⚠️ Whether AD600Pro II hardware tolerates AD600BM II limits ([AD600Pro II › Comparison with AD600BM II](../models/AD600ProII/README.md#comparison-with-ad600bm-ii-v102)).

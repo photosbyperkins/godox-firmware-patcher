@@ -8,7 +8,7 @@ Mini on-camera speedlite (~120 g) with a built-in wide-angle diffuser. Fanless. 
 | Platform | STM32F4-class Cortex-M4F, HSI 16 MHz → 168 MHz, APB1 timers 84 MHz · load `0x0800C000` · SP `0x2001F3F0` · reset `0x0800C279` |
 | File offset | address − `0x0800C000` |
 | Patcher | [`patch.py`](patch.py) → Tiers R, X (no fan, so no Tier S); always recomputes the MD5 footer |
-| Disassembly | [`disasm/iT30ProN_V1.02.asm`](disasm/iT30ProN_V1.02.asm) |
+| Disassembly | [`disasm/iT30ProN_V1.02.asm`](disasm/iT30ProN_V1.02.asm) (main app), [`disasm/iT30ProN_V1.02_hotshoe.asm`](disasm/iT30ProN_V1.02_hotshoe.asm) (hot-shoe MCU, file `0xA0000`–`0xA7FFF`) |
 | Hardware | `V1.02.03` flashed with G3; the recomputed MD5 was accepted and `V1.02.03` is displayed (2026-10-10). |
 
 Status marks and notation: [architecture.md › Conventions](../../docs/architecture.md#conventions).
@@ -117,4 +117,4 @@ The secondary throttle adds 0.5 s, growing to 2–2.5 s, to every charge from sh
 ## Open questions
 
 - ⚠️ Long-term endurance of this small, fanless body under Tier R and Tier X. Firing and thermal endurance tests are pending.
-- ⚠️ The "Hot Shoe Upgrading" screen (`0x0802F278`) suggests a separately updated hot-shoe subsystem; what V1.02 changed there is unknown.
+- 🔶 The "Hot Shoe Upgrading" screen (`0x0802F278`) belongs to the hot-shoe firmware embedded at file `0xA0000`, which is byte-identical to the one in V100N V1.05 ([architecture.md §2](../../docs/architecture.md#2-update-path-and-image-integrity)). When the app re-flashes that MCU has not been traced.

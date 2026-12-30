@@ -22,23 +22,26 @@ Profiles (base V1.05):
   Single-burst protection: Reduced. Repeated-burst protection: Reduced.
 """
 
-import sys
 import os
-import hashlib
-import struct
+import sys
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 sys.path.insert(0, os.path.join(REPO_ROOT, "tools"))
 import fwversion  # noqa: E402
+import patchlib  # noqa: E402
+from patchlib import Base, patch_bytes, patch_drain, patch_halfwords  # noqa: E402
 
-EXPECTED_SHA256 = "30783860ede87b4bd30678cf820a8f2f6e0d8bc505344d42de1d3561c69f400b"
-EXPECTED_SIZE = 387248
-GODOX_VERSION = (1, 5)
-OUT_PREFIX = "AD200ProII"
+MODEL_ID = "AD200ProII"
+OUT_PREFIX, V_PREFIX = "AD200ProII", "V"
+BASES = {
+    (1, 5): Base("AD200ProII_V1.05.bin", 387248,
+                 "30783860ede87b4bd30678cf820a8f2f6e0d8bc505344d42de1d3561c69f400b"),
+}
+TIERS = ("S", "R", "X")
 
 BASE_ADDR = 0x0800C000
 
-# Offsets
+# File offsets (= runtime address - BASE_ADDR)
 # Drain routine fn_08012370: head group A (0x20000093 not in {2,3,4}) drains 125 pts,
 # group B (0x20000093 in {2,3,4}) drains 100 pts, every 50 steps (5.0 s).
 DECAY_GRP_A_CMP = 0x63CA   # 0x080123CA
@@ -73,112 +76,39 @@ SUPER_TABLE_C    = [25]*12 + [32]*3 + [48]*3 + [64]*3 + [80]*3  + [148]
 ORIGINAL_TABLE_D = [24]*12 + [30]*3 + [44]*3 + [60]*3 + [75]*3 + [120]
 SUPER_TABLE_D    = [19]*12 + [24]*3 + [35]*3 + [48]*3 + [60]*3 + [96]
 
-def load_base(input_path):
-    if not os.path.exists(input_path):
-        print(f"Error: Base firmware not found: {input_path}")
-        return None
-    with open(input_path, "rb") as f:
-        data = bytearray(f.read())
-    if len(data) != EXPECTED_SIZE:
-        print(f"Warning: File size is {len(data)}, expected {EXPECTED_SIZE}")
-    file_hash = hashlib.sha256(data).hexdigest()
-    if file_hash != EXPECTED_SHA256:
-        print(f"Warning: SHA256 mismatch (got {file_hash})")
-    return data
-
-def apply_version(data, tier):
-    ver = fwversion.build_version(*GODOX_VERSION, tier)
-    for off, fmt in VER_FORMATS:
-        fwversion.fixed_version_format(data, off, fmt, ver)
 
 def apply_fan(data):
-    if data[FAN_CMD_OFFSET:FAN_CMD_OFFSET+2] != b"\x28\x78":
-        raise ValueError("Unexpected bytes at fan I2C command offset (0x178BA)")
-    if data[FAN_STATE_OFFSET:FAN_STATE_OFFSET+2] != b"\x2c\x70":
-        raise ValueError("Unexpected bytes at fan state clear offset (0x1791A)")
-    data[FAN_CMD_OFFSET:FAN_CMD_OFFSET+2] = b"\x01\x20"
-    data[FAN_STATE_OFFSET:FAN_STATE_OFFSET+2] = b"\x2f\x70"
+    patch_bytes(data, FAN_CMD_OFFSET, b"\x28\x78", b"\x01\x20", "fan I2C command")
+    patch_bytes(data, FAN_STATE_OFFSET, b"\x2c\x70", b"\x2f\x70", "fan state clear")
+
 
 def apply_decay(data):
-    if data[DECAY_GRP_A_CMP] != 0x7D or data[DECAY_GRP_A_SUB] != 0x7D:
-        raise ValueError("Unexpected bytes at head group A decay offsets")
-    if data[DECAY_GRP_B_CMP] != 0x64 or data[DECAY_GRP_B_SUB] != 0x64:
-        raise ValueError("Unexpected bytes at head group B decay offsets")
-    data[DECAY_GRP_A_CMP] = 250
-    data[DECAY_GRP_A_SUB] = 250
-    data[DECAY_GRP_B_CMP] = 200
-    data[DECAY_GRP_B_SUB] = 200
+    patch_drain(data, DECAY_GRP_A_CMP, DECAY_GRP_A_SUB, 0, 125, 250, "head group A drain")
+    patch_drain(data, DECAY_GRP_B_CMP, DECAY_GRP_B_SUB, 0, 100, 200, "head group B drain")
 
-def apply_hss_tables(data):
-    curr_c = list(struct.unpack_from('<25H', data, TABLE_C_OFFSET))
-    curr_d = list(struct.unpack_from('<25H', data, TABLE_D_OFFSET))
-    if curr_c != ORIGINAL_TABLE_C:
-        raise ValueError("Table C template mismatch")
-    if curr_d != ORIGINAL_TABLE_D:
-        raise ValueError("Table D template mismatch")
-    for i, val in enumerate(SUPER_TABLE_C):
-        struct.pack_into("<H", data, TABLE_C_OFFSET + i * 2, val)
-    for i, val in enumerate(SUPER_TABLE_D):
-        struct.pack_into("<H", data, TABLE_D_OFFSET + i * 2, val)
 
-def build_profile(base_data, profile, output_dir):
+def apply_hss(data):
+    patch_halfwords(data, TABLE_C_OFFSET, ORIGINAL_TABLE_C, SUPER_TABLE_C, "HSS table C")
+    patch_halfwords(data, TABLE_D_OFFSET, ORIGINAL_TABLE_D, SUPER_TABLE_D, "HSS table D")
+
+
+def apply_version(data, version, tier):
+    text = fwversion.build_version(*version, tier)
+    for off, fmt in VER_FORMATS:
+        fwversion.fixed_version_format(data, off, fmt, text)
+
+
+def build_image(base_data, version, tier):
+    """Return the patched image as bytes. Raises ValueError if any original byte differs."""
     data = bytearray(base_data)
     apply_fan(data)
-
-    if profile in ("R", "X"):
+    if tier in ("R", "X"):
         apply_decay(data)
-    if profile == "X":
-        apply_hss_tables(data)
-    apply_version(data, profile)
+    if tier == "X":
+        apply_hss(data)
+    apply_version(data, version, tier)
+    return bytes(data)
 
-    output_path = os.path.join(output_dir, fwversion.output_name(OUT_PREFIX, "V", *GODOX_VERSION, profile))
-    with open(output_path, "wb") as f:
-        f.write(data)
-    out_hash = hashlib.sha256(data).hexdigest()
-    print(f"[+] Built {fwversion.tier_label(*GODOX_VERSION, profile)}: {os.path.basename(output_path)} (SHA256: {out_hash})")
-    return out_hash
-
-def find_base_file(script_dir, filename):
-    if len(sys.argv) > 1:
-        if sys.argv[1] in ("-h", "--help"):
-            print(f"Usage: python patch.py [path_to_{filename}]")
-            print(f"Builds custom firmware profiles from official OEM {filename}.")
-            sys.exit(0)
-        candidate = sys.argv[1]
-        if os.path.exists(candidate):
-            return candidate
-        print(f"[-] Error: Specified file not found: {candidate}")
-        sys.exit(1)
-
-    candidates = [
-        os.path.join(script_dir, filename),
-        os.path.join(script_dir, filename.lower()),
-        os.path.join(REPO_ROOT, "_local_godox_assets", "AD200ProII", filename),
-        os.path.join(REPO_ROOT, filename)
-    ]
-    for c in candidates:
-        if os.path.exists(c):
-            return c
-
-    print(f"[-] Error: Official base firmware '{filename}' not found.")
-    print("    To build custom firmwares, please obtain the official firmware:")
-    print("    1. Download official V1.05 from https://www.godox.com/firmware-flash/")
-    print(f"    2. Place '{filename}' in this directory, or run:")
-    print(f"       python patch.py <path_to_{filename}>")
-    sys.exit(1)
-
-def main():
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    base_file = find_base_file(script_dir, "AD200ProII_V1.05.bin")
-    base_data = load_base(base_file)
-    if not base_data:
-        sys.exit(1)
-
-    print(f"[*] Building Godox AD200Pro II Custom Firmwares from: {base_file}")
-    for profile in ("S", "R", "X"):
-        build_profile(base_data, profile, script_dir)
-    print("[+] All profiles built successfully.")
 
 if __name__ == "__main__":
-    main()
-
+    sys.exit(patchlib.main(MODEL_ID, BASES))
