@@ -58,7 +58,7 @@ Bytes changed: R 34 (4 drain + 14 version + 16 MD5), X 276 (+ 242 table bytes). 
 |---|---|---|
 | `[+0x0]` byte | Per-flash charge lockout (steps); clears `0x20000583` at 0 | `0x0801416E` |
 | `[+0x1]` byte | Lockout length in cooldown: +10 per flash, cap 70 (7.0 s), then per-column cap 6/8/10/15/20/30/50 | `0x08013C8E`–`0x08013CA8`, `0x08013DC4`–`0x08013E56` |
-| `[+0x2]` byte | Charge delay from the secondary throttle (steps; decremented at `0x080141F2` while `[+0] = 0`); read by the charge gate `fn_0800D89C` | `0x08013FE8` |
+| `[+0x2]` byte | Charge delay from the secondary throttle (steps; decremented every step at `0x080141B0`–`0x080141B8`); read by the charge gate `fn_0800D89C` | `0x08013FE8` |
 | `[+0x3]` byte | Secondary latch (`0x200005F7`) | `0x08013F2A` |
 | `[+0x4]` byte | Prescaler: 20 × 5 ms = 100 ms | `0x08014132`–`0x0801413C` |
 | `[+0x6]` half | Primary idle timer, 3000 (300 s) per flash outside cooldown; clears `[+8]` at 0 | `0x08013CEC`, `0x08014162` |
@@ -69,20 +69,20 @@ Bytes changed: R 34 (4 drain + 14 version + 16 MD5), X 276 (+ 242 table bytes). 
 | `[+0x10]` half | **Secondary accumulator**; fed while `[+3] = 0`; latches at `≥ 2000` | `0x08013F20`, `0x08013F8A` |
 | `[+0x14]` float | Throttle delay: starts at 5.0 (0.5 s), +1.0 / 2.0 / 3.0 / 5.0 per flash (+5.0 at row 0, column 21, `0x08014010`), cap 20.0 or 25.0 | `0x08013E96`, `0x08013F92`–`0x08014034` |
 
-While `[+3] = 1`, every flash branches to `0x08013E6E` (skips `[+0x10]`, grows `[+0x14]`, reloads `[+0xE]`). The latch clears only when `[+0xE]` reaches 0 (`0x080141D8`) or the 600 s cooldown expires (`fn_080140F4`) — not when `[+0x10]` drains (`0x080141E8`).
+While `[+3] = 1`, every flash continues at `0x08013E70` (skips `[+0x10]`, grows `[+0x14]`, reloads `[+0xE]`). The latch clears only when `[+0xE]` reaches 0 (`0x080141D8`) or the 600 s cooldown expires (`fn_080140F4`) — not when `[+0x10]` drains (`0x080141E8`).
 
 | Flag | Meaning |
 |---|---|
 | `0x20000582` | Charge enable, mirrored to GPIOB pin 12 by the TIM2 ISR (`fn_08021894`) |
 | `0x20000583` | Charge lockout; `fn_0800D89C` won't charge while set |
 | `0x20000584` | Cooldown mode (600 s window): flashing works, each flash gets up to 7 s lockout |
-| `0x20000585` | HSS table select. Set after an 80-pulse loop (`0x0800D3A8`, `0x0800D9CC`, `0x0802EF4E`), gated by bit 4 of `0x2000053A` (UI HSS sync, `[0x20000440+4] = 1` at `0x08014F7A`); cleared by single-pulse paths and the `[+0xC]` timeout. 🔶 Light output not scope-verified. |
+| `0x20000585` | HSS table select. Set after an 80-pulse loop (`0x0800D3A4`, `0x0800D524`, `0x08015BAE`, `0x08022D48`), gated by bit 4 of `0x2000053A` (UI HSS sync, `[0x2000046C+4] = 1` in `fn_08014250` at `0x080142EA`–`0x08014314`); cleared by single-pulse paths and the `[+0xC]` timeout. 🔶 Light output not scope-verified. |
 
 ### Add (`fn_08013B54`, 10 callers)
 
-- **Row** from `0x200005B9`: non-zero → row 0, zero → row 1; rows 2–10 are never selected (`0x08013B58`–`0x08013B62`). `0x200005B9` is a debounced read of **GPIOC pin 15** (> 10 samples high → 1, `fn_0800DE10`), the built-in wide-angle diffuser switch: it also selects rows in two output-calibration tables (`0x08050190`, 81 halfwords per row; `0x080502D4`, 101) and the status-bar diffuser icon (`\xee\x98\x9d` / `\xee\x98\x9e`, `0x08045B0C`).
-- **Column** 0–21 (`fn_080109BC`, called from `fn_08013B54` at `0x08013C64`): power `P` (`0x20000542` / `0x20000543`, 0–70 in tenths of a stop, shown as `(70 − P) / 10`) passes 21 thresholds `70, 67, 63, 60, 57, 53, 50, 47, 43, 40, 37, 33, 30, 27, 23, 20, 17, 13, 10, 7, 3` → column 0 (1/128) … 21 (`P < 3`, 1/1), one column per 1/3 stop. TTL (mode bits of `0x2000053A` = 0): 21 thresholds on `0x200005C2` (0–100).
-- `0x2000007B` bits 1 and 2 (`0x08013D44`, `0x08013EE2`, `0x08013F84`) are only ever OR-written and never read anywhere: dead code.
+- **Row** from `0x200005B9`: non-zero → row 0, zero → row 1; rows 2–10 are never selected (`0x08013B58`–`0x08013B62`). `0x200005B9` is a debounced read of **GPIOC pin 15** (> 10 samples high → 1, `fn_0800DE10`), the built-in wide-angle diffuser switch: it also selects rows in two output-calibration tables (`0x08050190`, 81 halfwords per row; `0x080502D4`, 101) and the status-bar diffuser icon (`\xee\x98\x9d` / `\xee\x98\x9e`, `0x08045AC0`).
+- **Column** 0–21 (`fn_080109BC`, called from `fn_08013B54` at `0x08013C64`): power `P` (`0x20000546` Manual, `0x20000552` Multi, 0–70 in tenths of a stop, shown as `(70 − P) / 10`) passes 21 thresholds `70, 67, 63, 60, 57, 53, 50, 47, 43, 40, 37, 33, 30, 27, 23, 20, 17, 13, 10, 7, 3` → column 0 (1/128) … 21 (`P < 3`, 1/1), one column per 1/3 stop. TTL (mode bits of `0x2000053A` = 0): 21 thresholds on `0x200005C2` (0–100).
+- `0x2000007B` bit 2 gates a rapid-recycle surcharge: with the normal table at column > 15, the secondary then adds 1.75 × the cost (`0x08013EA8`–`0x08013EE6`), so in rapid firing at 1/1 the throttle can start around shot 6 (diffuser retracted) or 4 (extended) instead of 10 or 7. Same as on the [V100N](../V100N/README.md#add-fn_0800efbc-10-callers-r3--0x20000594). 🔶 What sets it is not traced here. Bit 1 is set and cleared at `0x08013D3E`, `0x08013D48`, `0x08013DB6` and `0x08014168`; 🔶 no reader found. (Earlier versions of this page called both bits dead code.)
 
 ### Tables (11 × 22 halfwords)
 
@@ -99,7 +99,7 @@ The secondary throttle adds 0.5 s, growing to 2–2.5 s, to every charge from sh
 
 | Action | Evidence |
 |---|---|
-| Called every 5 ms: TIM4 ISR (`fn_08021918`, IRQ 30) counts 5 ticks, then `fn_0802D2D4` runs. TIM4: `fn_08021534` sets HSI 16 MHz → PLLM 16, PLLN 336, PLLP 2 = 168 MHz, APB1 ÷4 (timer ×2 = 84 MHz); `fn_0802220C(0x54, 0x3E8)` sets PSC 83, ARR 999 = 1 ms. In sleep PSC becomes 55 at 56 MHz (`0x0802DFAE`). | `0x0802194C`, `0x0802D308` |
+| Called every 5 ms: TIM4 ISR (`fn_08021918`, IRQ 30) counts 5 ticks, then `fn_0802D2D4` runs. TIM4: `fn_08021534` sets HSI 16 MHz → PLLM 8, PLLN 168, PLLP 2 = 168 MHz, APB1 ÷4 (timer ×2 = 84 MHz); `fn_0802220C(0x54, 0x3E8)` sets PSC 83, ARR 999 = 1 ms. In sleep PSC becomes 55 at 56 MHz (`0x0802DFAE`). | `0x0802194C`, `0x0802D308` |
 | Step = 20 calls (100 ms). | `0x0801413A` |
 | Every 60 steps (6.0 s; reciprocal `0x88888889` → `% 60`): `[+8]` and `[+0x10]` each −80 (13.3 pts/s; Tier R/X 26.7 pts/s). | `0x080141CC`–`0x080141EC` |
 

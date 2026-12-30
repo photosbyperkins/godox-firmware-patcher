@@ -156,7 +156,7 @@ In practice the strobe inserts a 0.5 s charge pause after **38** full-power shot
 | Step = 100 ms: TIM14 200 µs × 25 × 20 (see [architecture.md §3](../../docs/architecture.md#3-timer-one-step--100-ms)). | `0x0801369A`–`0x080136A6` |
 | Idle timer at 0 (120 s without a flash outside cooldown): accumulator and stage cleared. | `0x080136A8`–`0x080136C6` |
 | Every 50 steps (5.0 s): −40 (Tier R and above: −80). | `0x080136B6`–`0x080136D6` |
-| Every 40 steps (4.0 s), only while HSS is off (`[0x20000E80+3] = 0`, set in `fn_0801BBE0` at `0x0801BDCC`): −5 more (1.25 pts/s). | `0x080136D8`–`0x080136F2` |
+| Every 40 steps (4.0 s), only while HSS is off (`[0x20000E80+3] = 0`; written e.g. at `0x08013944` / `0x08013968`, shown in the menu by `fn_0801BBE0` at `0x0801BDCC`): −5 more (1.25 pts/s). | `0x080136D8`–`0x080136F2` |
 | Hold `[+0x0]` at 0: accumulator cleared, `0x200000DB = 0`. | `0x080136F8`–`0x0801370A` |
 | Window `[+0x10]` at 0: `fn_08013664` clears `0x200000DC`. | `0x0801370C` |
 | Every 20 secondary-window steps (2.0 s): `[+0x16]` −40 (R+/X+: −80). Draining to 0 does **not** clear the latch. | `0x0801372C`–`0x0801374F` |
@@ -164,7 +164,7 @@ In practice the strobe inserts a 0.5 s charge pause after **38** full-power shot
 
 ## HSS detection
 
-Selecting HSS (`'高速同步'`) sets `[0x20000E80,#3] = 1` and bit 4 of `0x2000009D` (`0x0801394E`, `0x08017D2E`). The trigger dispatchers (`0x08017E82`, `0x080182CC`, `0x080196F6`) write `([0x2000009D] & 0x10) | 0x0A` = `0x1A` to `0x200000D5`. In mode `0x1A`, `fn_0801F6C0` runs a 105-pulse loop (`cmp r4,#0x69` at `0x0801F796`), writes `0x200000DD = 1` (`0x0801F7C2`; also `fn_0801F674` at `0x0801F694`) and calls `fn_080134E4`. Standard flash paths write 0 first: `0x08016D4C` (`fn_08016CF0`), `0x08016DB2` (`fn_08016D70`), `0x0801F820` (mode `0x0A`). 🔶 Light output not scope-verified.
+Selecting HSS (`'高速同步'`) sets `[0x20000E80,#3] = 1` and bit 4 of `0x2000009D` (`0x0801394E`, `0x08017D2E`). With that bit set, the trigger dispatchers write mode `0x1A` to `0x200000D5` (e.g. test at `0x08017DDE`, store at `0x08017E24`; `0x080195FA`, `0x08019602`); without it they OR in `0x0A` (`0x08017E82`, `0x080182CA`, `0x080196F4`). In mode `0x1A`, `fn_0801F6C0` runs a 105-pulse loop (`cmp r4,#0x69` at `0x0801F796`), writes `0x200000DD = 1` (`0x0801F7C2`; also `fn_0801F674` at `0x0801F694`) and calls `fn_080134E4`. Standard flash paths write 0 first: `0x08016D4C` (`fn_08016CF0`), `0x08016DB2` (`fn_08016D70`), `0x0801F820` (mode `0x0A`). 🔶 Light output not scope-verified.
 
 ## Fan
 
@@ -192,7 +192,7 @@ Both routines read a raw `u16`, convert with `bl 0x0800C510` and compare doubles
 | < 20 (> 10 samples) | short fault: `0x200000F0 = 3`, `0x20000110 = 2`, state 2 | `0x08017170`–`0x08017186` |
 | < 132.01 (> 5 samples) | `0x200000F0 = 1`, forced cooldown `fn_080103B4`, lamp throttle `[0x2000000C] = 1` (read by `fn_080167FC`), state 2 | `0x08017198`–`0x080171C8` |
 | 132.01–271.06 | state 2 (> 10 samples) | `0x080171D0`–`0x08017200` |
-| 271.06–356.03 | state 1; clears `[0x2000000C]` | `0x08017204`–`0x08017230` |
+| 271.06–356.03 | state 1; clears `[0x2000000A]` | `0x08017204`–`0x08017230` |
 | 356.03–404.52 | hold | `0x08017234`–`0x0801726A` |
 | ≥ 404.52 | state 0 | `0x0801726C`–`0x08017286` |
 
@@ -202,7 +202,7 @@ Both routines read a raw `u16`, convert with `bl 0x0800C510` and compare doubles
 |---|---|---|
 | > 970 / < 20 | `0x200000F1 = 2` / `3` (open / short) | `0x080172F4`–`0x08017324` |
 | < 49.69 (> 5 samples) | `0x20000147 = 1` → **Error E2**, state 2 | `0x0801734E`–`0x0801736E` |
-| < 132 or < 86 (> 5 samples; threshold chosen by post-flash timer `0x20000150`) | `0x200000F1 = 1`, forced cooldown `fn_080103B4`, state 2 | `0x0801732E`–`0x0801739A` |
+| < 132 or < 86 (> 5 samples; 132 while timer `0x20000150` runs, 86 at 0; 🔶 what reloads it is not traced) | `0x200000F1 = 1`, forced cooldown `fn_080103B4`, state 2 | `0x0801732E`–`0x0801739A` |
 | < 271.06 | state 2 (> 10 samples) | `0x080173A2`–`0x080173D4` |
 | 271.06–311.40 | state 1 | `0x080173D6`–`0x080173FA` |
 | 311.40–356.03 | hold | `0x080173FC`–`0x0801742E` |

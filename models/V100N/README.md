@@ -9,7 +9,7 @@
 | Platform | GD32F450/470, IRC16M → PLL (M16 N480 P2) 240 MHz, APB1 ÷4 with `TIMERSEL` set (`0x0804382A`) so timers run at 240 MHz · load `0x08008000` · SP `0x200AD678` · reset `0x0800829D` |
 | File offset | address − `0x08008000` |
 | Patcher | [`patch.py`](patch.py) → Tiers R, X (no fan, so no Tier S) |
-| Disassembly | [`disasm/V100N_V1.04.asm`](disasm/V100N_V1.04.asm) (main app, also valid for V1.05), [`disasm/V100N_V1.04_hotshoe.asm`](disasm/V100N_V1.04_hotshoe.asm) (hot-shoe MCU, file `0xF0000`–end). About 80 % of the image is GUI and font data. Model string `" Model: V100 N"` at `0x416D7`. |
+| Disassembly | [`disasm/V100N_V1.04.asm`](disasm/V100N_V1.04.asm) (main app, also valid for V1.05), [`disasm/V100N_V1.04_hotshoe.asm`](disasm/V100N_V1.04_hotshoe.asm) (hot-shoe MCU, file `0xF0000`–end). About 80 % of the image is GUI and font data. Model string `"Model: V100 N"` at `0x416D8`. |
 | Hardware | V1.04 build flashed with G3; version display confirmed (2026-10-10). V1.05 builds not flashed yet. |
 
 Status marks and notation: [architecture.md › Conventions](../../docs/architecture.md#conventions).
@@ -103,7 +103,7 @@ Secondary throttle at column 21, NORM row 0: 35 shots.
 
 | Writer | Value | Context |
 |---|---|---|
-| `0x0800A2E6`, `0x0800A8DA`, `0x0801F808` | 1 | After an 80-pulse loop (`cmp #0x50`, calling `fn_08013984`), gated by bit 4 of `0x200004D3` (set from the UI HSS sync mode `[0x200003DC+4] = 1` in `fn_0800F504` at `0x0800F612`). Sets timeout `[+0xC]` (`0x200005A0`) = 10 (~50 ms). |
+| `0x0800A2E6`, `0x0800A8DA`, `0x0801F808` | 1 | After an 80-pulse loop (`cmp #0x50`, calling `fn_08013984`), gated by bit 4 of `0x200004D3` (set from the UI HSS sync mode `[0x200003DC+4] = 1` in `fn_0800F504` at `0x0800F5A0`–`0x0800F5C4`). Sets timeout `[+0xC]` (`0x200005A0`) = 10 (~50 ms). |
 | `0x0801F9A0` | 0 | Single-pulse path, before calling `fn_0800EFBC`. |
 | `0x0800F492` (drain) | 0 | When `[+0xC]` reaches 0. |
 
@@ -115,7 +115,7 @@ Secondary throttle at column 21, NORM row 0: 35 shots.
 |---|---|
 | Step = 100 ms: TIM5 (PSC 239, CAR 999 at 240 MHz) = 1 ms ÷ 5 ÷ 20. Runs while bits 2 and 3 of `[0x20000034]` are set. | `fn_0801E520`, `0x0800F3FA`–`0x0800F406` |
 | Primary: every 50 steps `[+8]` −50 (clear if < 50); idle timer at 0 clears it. | `0x0800F418`–`0x0800F4A0` |
-| Secondary: every 50 steps `[+0x10]` −50. Draining does **not** clear the latch; `[+4]` and `[+2]` clear when `[+0xE]` reaches 0 (120 s without a flash, `0x0800F4A4`), or in sleep if `[+0x10] < 20` (`0x0801D820`). | `0x0800F46A`–`0x0800F4B8` |
+| Secondary: every 50 steps `[+0x10]` −50. Draining does **not** clear the latch; `[+4]` and `[+2]` clear when `[+0xE]` reaches 0 (120 s without a flash, `0x0800F4A4`), while the sleep path clears only `[+4]`, once `[+0x10] < 20` (`0x0801D820`–`0x0801D836`). | `0x0800F46A`–`0x0800F4B8` |
 
 ## Thermal protection
 

@@ -51,7 +51,7 @@ Every model drives the heat counter from a hardware timer through two prescalers
 | AD200Pro II | SysTick, 1 ms (`fn_080193B8`) | ÷5 → `fn_08023CF8` | ÷20 at `0x08012376` | bits 0 and 2 of `[0x200001F8]` set |
 | AD100Pro II | TIM14, 200 µs (PSC 83, ARR 199 at `0x0801297C`; ISR `0x08017000`) | ÷25 in `fn_080175D8` | ÷20 via `[+9]` | `[0x20000131] ≠ 0` |
 | V100N | TIM5, 1 ms (PSC 239, CAR 999; IRQ 50 → `fn_0801E520`) | ÷5 | ÷20 at `0x0800F3FA` | bits 2 and 3 of `[0x20000034]` set |
-| iT30ProN | TIM4, 1 ms (PSC 83, ARR 999 via `fn_0802220C`; IRQ 30 → `fn_08021918`) | ÷5 at `0x0802194C` → `fn_0802D2D4` | ÷20 at `0x0801413A` | — |
+| iT30ProN | TIM4, 1 ms (PSC 83, ARR 999 via `fn_0802220C`; IRQ 30 → `fn_08021918`) | ÷5 at `0x0802194C` → `fn_0802D2D4` | ÷20 at `0x0801413A` | bits 2 and 3 of `[0x20000078]` set |
 
 In sleep the AD100Pro II (`0x08016DE6`) and iT30ProN (`0x0802DFAE`) lower the system clock and rescale the prescaler to keep the same tick.
 
@@ -107,9 +107,9 @@ Power is stored as tenths of a stop below full: `P = 0` is 1/1, `P = 10` is 1/2,
 | AD200Pro II | `0x080148BE` / `0x08014914` | `0x0804143E[P]` | 24 | 1/1–1/256 (1/512 on heads 1–3) |
 | AD100Pro II | 🔶 not traced; inferred from the map (one column per ~3⅓ tenths, like the others) | `0x08032CD0[P]` | 24 | — |
 | V100N | `fn_08011670` | `fn_0800EC4C` (21 compares; `P < 3` → 21) | 21 | 1/1–1/256 |
-| iT30ProN | `fn_080109BC` | 21 thresholds (`fn_080109BC`, called from `fn_08013B54` at `0x08013C64`) | 21 | 1/1–1/128 (1/1–1/16 in HSS) |
+| iT30ProN | 🔶 not traced | 21 thresholds (`fn_080109BC`, called from `fn_08013B54` at `0x08013C64`) | 21 | 1/1–1/128 (1/1–1/16 in HSS) |
 
-In TTL mode (mode bits = 0) the column comes from a 0–100 TTL power value, computed from pre-flash metering and FEC, through a 40/50/…/100 threshold ladder: `0x20000048` (AD600), `0x2000015C` (AD200), `0x2000002A` (AD100), `0x2000055B` (V100N), `0x200005C2` (iT30).
+In TTL mode (mode bits = 0) the column comes from a 0–100 TTL power value, computed from pre-flash metering and FEC, through a threshold ladder: 40/50/…/100 on the AD models (`0x20000048` AD600, `0x2000015C` AD200, `0x2000002A` AD100), 21 steps from 30 to 97 on the V100N (`0x2000055B`) and iT30ProN (`0x200005C2`).
 
 ## 5. HSS detection
 
@@ -117,7 +117,7 @@ Selecting HSS sets bit 4 (`0x10`) of a mode byte. The trigger dispatcher turns t
 
 | Model | Mode byte | Pulse loop | Table flag | Flag timeout |
 |---|---|---|---|---|
-| AD600Pro II | `0x2000009D` | 105 (`fn_0801F6C0`, `cmp r4,#0x69` at `0x0801F796`) | `0x200000DD` | — |
+| AD600Pro II | `0x2000009D` | 105 (`fn_0801F6C0`, `cmp r4,#0x69` at `0x0801F796`) | `0x200000DD` | `[+0x12]` = 3 × 5 ms |
 | AD200Pro II | `0x20000004` | 100 (`0x08013F1C`); 100 wireless (`0x08019E78`) | `0x2000004B` | `[+0x12]` = 3 × 5 ms |
 | AD100Pro II | `0x20000034` | 100 (`fn_08012334`); 105 wireless (`fn_08017A8C`) | `0x20000035` (`[+0xD]`) | `[+0x24]` = 3 × 5 ms |
 | V100N | `0x200004D3` | 80 (`0x0800A2D0`, `fn_0801F698`) | `0x2000051F` | `[+0xC]` = 10 × 5 ms |
@@ -131,7 +131,7 @@ The thermistor paths are independent of the heat counter, and no tier modifies t
 
 | Model | Sensor(s) | Forced cooldown | Further trip | Recovers at |
 |---|---|---|---|---|
-| AD600Pro II | NTC A `0x2000002C` (`fn_08017120`, head / modelling lamp, −10 counts while the lamp is on); NTC B `0x2000002E` (`fn_080172D8`, board / IGBT) | Either < 132 (NTC B: < 86 shortly after a flash) → 9.0 s hold (`fn_080103B4`) | NTC B < 49.69 → **Error E2** | timed (9 s hold, 300 s window) |
+| AD600Pro II | NTC A `0x2000002C` (`fn_08017120`, head / modelling lamp, −10 counts while the lamp is on); NTC B `0x2000002E` (`fn_080172D8`, board / IGBT) | Either < 132 (NTC B: < 86 once timer `0x20000150` has run out) → 9.0 s hold (`fn_080103B4`) | NTC B < 49.69 → **Error E2** | timed (9 s hold, 300 s window) |
 | AD200Pro II | Analog head NTC `0x200000AE` (`fn_08015C78`); H200 II digital NTC via I2C `0x5C` reg `0x06` (`[0x200001E6]`) | < 132 / < 396 → `fn_0800E1E4` | < 75 / < 260 → severe state 5 (blinking thermometer; H200 II also shuts the modelling lamp off) | ≥ 235 / ≥ 816 |
 | AD100Pro II | One NTC `0x20000010` (`fn_08014234`) | < 114.59 → 300 s throttled cooldown (`fn_0800E178`) | > 950 / < 20 → sensor fault (`NTC:E1` / `NTC:E2`) | ≥ 204.14 |
 | V100N | NTC via ADC0 DMA average `0x200004B6` (`fn_08022F30`) | < 98.98 for > 100 samples → `fn_0800D544` | > 970 open / < 20 short | ≥ 176.3 |
